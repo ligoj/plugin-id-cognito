@@ -29,7 +29,33 @@ pool content (users, company) is pushed into the identity cache of plugin-id, li
 Identity pages list the Cognito users and the pool, the system users page (`/#/system/user`) shows names and mails,
 and the session of an authenticated user carries its details. The pool is read with `ListUsers`, following the
 pagination tokens. This data is kept in the `id-cognito-data` cache (one day): after a change in the pool,
-invalidate it from the cache administration page, or with `ligoj cache invalidate`, or restart the API.
+invalidate it from the cache administration page, or with `ligoj cache invalidate`. A restart alone does not read
+the pool again, see below.
+
+## Database copy and restart
+
+Each full read of the pool is also saved in the database, through the copy shared by the identity plugins
+(plugin-id): the shared cache tables (`LIGOJ_CACHE_*`), whose user table holds every attribute read (DN, mails,
+verified mail, lock state, local identifier, every Cognito attribute), and the state of the copy
+(`LIGOJ_ID_CACHE_COPY`: node, time of the full read, fingerprint of the node configuration).
+
+After a restart of the API, the users and the pool company are rebuilt from this copy, without listing the pool,
+until the next full read is due. Only the pool name is read again, with `DescribeUserPool`. The next full read is due
+at "last full read + TTL" (`cache.id-cognito-data.ttl`), or at the next time of `cache.id-cognito-data.cron` when it
+is set, whatever the restarts in between. `cache.id-cognito-data.cron` is a Spring CRON expression in the time zone of
+the server, such as `0 0 3 * * *` for every day at 03:00: the full reads also run at these times, in the background,
+and nobody waits for them during the day. A full read happens instead when:
+
+- there is no copy yet, or a previous full read failed before saving its state;
+- the node configuration changed (another node, region, endpoint, pool id, user identifier attribute);
+- the shared tables were reset by another identity provider or another plugin version since;
+- the next full read is due;
+- the `id-cognito-data` cache is invalidated from the cache administration page or with `ligoj cache invalidate`.
+
+The log tells which path was taken. A restart from the copy logs
+`Rebuilt identity data of <node> from the database copy in ..., without reading the server: users: ..., groups: ...,
+companies: ...; last full read ... ago, next one at ..., in ...`. A full read logs `Full read required: <reason>`, then
+`Complete refresh of <node> took ...: users: ..., groups: ..., companies: ...; next one at ..., in ...`.
 
 Every Cognito attribute (`sub`, `email`, `preferred_username`, `nickname`, `custom:*`, ...) is exposed as a custom
 attribute of the user. To display something else than the login in the top-right button, set the global

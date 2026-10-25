@@ -118,6 +118,12 @@ public class UserCognitoRepository implements IUserRepository {
 	@Setter
 	private String attributeId;
 
+	/**
+	 * When <code>false</code>, the last listing of the pool stopped on a failed page: only a part of the users was read.
+	 */
+	@Getter
+	private volatile boolean complete;
+
 	@Autowired
 	private final AWS4SignerCognitoForAuthorizationHeader signer = new AWS4SignerCognitoForAuthorizationHeader();
 
@@ -221,7 +227,8 @@ public class UserCognitoRepository implements IUserRepository {
 
 	/**
 	 * List every user of the pool, following the pagination tokens: ListUsers answers at most
-	 * {@value #LIST_USERS_LIMIT} users per call.
+	 * {@value #LIST_USERS_LIMIT} users per call. A failed page ends the listing with the users read so far, and
+	 * {@link #isComplete()} tells it.
 	 */
 	@Override
 	public Map<String, UserOrg> findAllNoCache(final Map<String, GroupOrg> groups) {
@@ -232,11 +239,14 @@ public class UserCognitoRepository implements IUserRepository {
 					+ (token == null ? "" : ", \"PaginationToken\": \"" + token + "\"") + "}";
 			final var page = newRequest("ListUsers", body, CognitoListUsers.class, Function.identity());
 			if (page == null) {
-				break;
+				log.warn("Incomplete listing of the pool {}: {} users read", poolId, result.size());
+				complete = false;
+				return result;
 			}
 			page.getUsers().stream().map(this::toUser).forEach(u -> result.put(u.getId(), u));
 			token = StringUtils.trimToNull(page.getPaginationToken());
 		} while (token != null);
+		complete = true;
 		return result;
 	}
 
@@ -393,6 +403,15 @@ public class UserCognitoRepository implements IUserRepository {
 			companyRepository = new CompanyCognitoRepository(this);
 		}
 		return companyRepository;
+	}
+
+	/**
+	 * Return the settings shaping the users read from the pool: another value means another data set.
+	 *
+	 * @return The endpoint, the region, the pool identifier and the attribute of the user identifier.
+	 */
+	public List<String> getSettings() {
+		return Arrays.asList(url, region, poolId, attributeId);
 	}
 
 	/**
