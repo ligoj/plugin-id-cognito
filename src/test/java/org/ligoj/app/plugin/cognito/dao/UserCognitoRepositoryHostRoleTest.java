@@ -56,6 +56,18 @@ class UserCognitoRepositoryHostRoleTest {
 	}
 
 	@Test
+	void newRequestHostFromUrl() {
+		// The signed host is the one of the called endpoint
+		repository.setAccessKey("AKIASTATIC");
+		repository.setSecretKey("static-secret");
+		Assertions.assertEquals("cognito-idp.eu-west-1.amazonaws.com", repository.newRequest("ListUsers", "{}").getHeaders().get("Host"));
+
+		repository.setUrl("https://vpce-0123.cognito-idp.eu-west-1.vpce.amazonaws.com");
+		final var request = repository.newRequest("ListUsers", "{}");
+		Assertions.assertEquals("vpce-0123.cognito-idp.eu-west-1.vpce.amazonaws.com", request.getHeaders().get("Host"));
+	}
+
+	@Test
 	void newRequestPartialCredentials() {
 		// One blank key is enough to fall back to the host-provided role
 		repository.setAccessKey("AKIASTATIC");

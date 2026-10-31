@@ -82,11 +82,14 @@ public class AWS4SignatureQuery {
 	}
 
 	/**
-	 * Return the corresponding host.
+	 * Return the host to sign: the given endpoint host, otherwise the regional host of the service.
 	 *
 	 * @return The corresponding host.
 	 */
 	public String getHost() {
+		if (host != null) {
+			return host;
+		}
 		return getService() + (getService().equals("s3") ? "-" : ".") + getRegion() + ".amazonaws.com";
 	}
 

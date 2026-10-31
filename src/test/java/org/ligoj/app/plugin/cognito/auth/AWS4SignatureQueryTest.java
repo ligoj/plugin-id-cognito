@@ -25,6 +25,13 @@ public class AWS4SignatureQueryTest {
 		Assertions.assertEquals("host", builder.service("s3").build().getHost());
 	}
 
+	@Test
+	void getHostFromService() {
+		final var builder = AWS4SignatureQuery.builder().region("eu-west-1");
+		Assertions.assertEquals("s3-eu-west-1.amazonaws.com", builder.service("s3").build().getHost());
+		Assertions.assertEquals("ec2.eu-west-1.amazonaws.com", builder.service("ec2").build().getHost());
+	}
+
 	private AWS4SignatureQueryBuilder builderCommon(AWS4SignatureQueryBuilder builderParam) {
 		var builder = builderParam;
 		builder.toString();
